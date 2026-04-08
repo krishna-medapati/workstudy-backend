@@ -2,6 +2,9 @@ package com.workstudy.controller;
 
 import com.workstudy.service.AuthService;
 import com.workstudy.service.OtpService;
+import com.workstudy.dto.LoginRequest;
+import com.workstudy.dto.OtpRequest;
+import com.workstudy.dto.RegisterRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -19,21 +22,20 @@ public class AuthController {
     public AuthController(AuthService authService) { this.authService = authService; }
 
     @PostMapping("/register")
-    public ResponseEntity<?> register(@RequestBody Map<String, String> body) {
+    public ResponseEntity<?> register(@RequestBody RegisterRequest body) {
         try {
-            return ResponseEntity.ok(authService.register(
-                body.get("name"), body.get("email"),
-                body.get("password"), body.getOrDefault("role", "student")));
+            String role = body.getRole() != null ? body.getRole() : "student";
+            return ResponseEntity.ok(authService.register(body.getName(), body.getEmail(), body.getPassword(), role));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("msg", e.getMessage()));
         }
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody Map<String, String> body) {
+    public ResponseEntity<?> login(@RequestBody LoginRequest body) {
         try {
-            authService.validateCredentials(body.get("email"), body.get("password"));
-            otpService.generateAndSendOtp(body.get("email"));
+            authService.validateCredentials(body.getEmail(), body.getPassword());
+            otpService.generateAndSendOtp(body.getEmail());
             return ResponseEntity.ok(Map.of("msg", "OTP sent to your email"));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("msg", e.getMessage()));
@@ -41,14 +43,13 @@ public class AuthController {
     }
 
     @PostMapping("/verify-otp")
-    public ResponseEntity<?> verifyOtp(@RequestBody Map<String, String> body) {
+    public ResponseEntity<?> verifyOtp(@RequestBody OtpRequest body) {
         try {
-            String email = body.get("email");
-            String otp = body.get("otp");
-            if (!otpService.verifyOtp(email, otp)) {
+            boolean valid = otpService.verifyOtp(body.getEmail(), body.getOtp());
+            if (!valid) {
                 return ResponseEntity.badRequest().body(Map.of("msg", "Invalid or expired OTP"));
             }
-            return ResponseEntity.ok(authService.login(email, null));
+            return ResponseEntity.ok(authService.login(body.getEmail(), null));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("msg", e.getMessage()));
         }

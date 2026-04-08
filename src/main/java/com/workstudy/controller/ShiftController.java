@@ -36,16 +36,32 @@ public class ShiftController {
     @PostMapping
     public ResponseEntity<?> create(@RequestBody Map<String, Object> body) {
         try {
-            Shift shift = new Shift();
             Long studentId = Long.parseLong(body.get("student").toString());
-            Long jobId = Long.parseLong(body.get("job").toString());
+            String date = body.getOrDefault("date", "").toString();
+            String startTime = body.getOrDefault("startTime", "").toString();
+            String endTime = body.getOrDefault("endTime", "").toString();
+
+            // CONFLICT CHECK
+            List<Shift> existing = shiftRepository.findByStudentId(studentId);
+            for (Shift s : existing) {
+                if (s.getDate().equals(date)) {
+                    if (timesOverlap(s.getStartTime(), s.getEndTime(), startTime, endTime)) {
+                        return ResponseEntity.badRequest().body(Map.of(
+                            "msg", "Conflict! Student already has a shift from " + s.getStartTime() + " to " + s.getEndTime() + " on " + date
+                        ));
+                    }
+                }
+            }
+
+            Shift shift = new Shift();
             User student = userRepository.findById(studentId).orElseThrow(() -> new RuntimeException("Student not found"));
+            Long jobId = Long.parseLong(body.get("job").toString());
             Job job = jobRepository.findById(jobId).orElseThrow(() -> new RuntimeException("Job not found"));
             shift.setStudent(student);
             shift.setJob(job);
-            shift.setDate(body.getOrDefault("date", "").toString());
-            shift.setStartTime(body.getOrDefault("startTime", "").toString());
-            shift.setEndTime(body.getOrDefault("endTime", "").toString());
+            shift.setDate(date);
+            shift.setStartTime(startTime);
+            shift.setEndTime(endTime);
             shift.setLocation(body.getOrDefault("location", "").toString());
             shift.setNotes(body.getOrDefault("notes", "").toString());
             shift.setStatus("scheduled");
@@ -53,6 +69,10 @@ public class ShiftController {
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("msg", e.getMessage()));
         }
+    }
+
+    private boolean timesOverlap(String start1, String end1, String start2, String end2) {
+        return start1.compareTo(end2) < 0 && start2.compareTo(end1) < 0;
     }
 
     @PutMapping("/{id}")
